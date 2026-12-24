@@ -34,8 +34,23 @@ class Notification(BaseModel):
 
 def create_app() -> FastAPI:
     api = FastAPI(title="Сервис уведомлений")
+    mode = os.getenv("NOTIFICATION_STORAGE_MODE", "normal")
+    if mode not in {"normal", "unavailable"}:
+        raise ValueError("NOTIFICATION_STORAGE_MODE должен быть normal или unavailable.")
     files = install_observability(api)
     storage = Storage(Path(os.getenv("NOTIFICATION_DATA_DIR", "var")), files.inc)
+
+    @api.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    @api.get("/ready")
+    def ready():
+        if mode == "unavailable" or not storage.available():
+            return JSONResponse(
+                {"status": "not_ready", "reason": "storage_unavailable"}, status_code=503,
+            )
+        return {"status": "ready"}
 
     @api.exception_handler(RequestValidationError)
     async def invalid_input(request, exc):
@@ -47,6 +62,8 @@ def create_app() -> FastAPI:
     @api.post("/notifications", status_code=201, responses={200: {}, 409: {}, 503: {}})
     def notify(data: Notification, request: Request, response: Response):
         request.state.message_id = str(data.message_id)
+        if mode == "unavailable":
+            raise HTTPException(503, "storage_unavailable")
         try:
             outcome = storage.save(data.message_id, data.text)
         except Conflict:

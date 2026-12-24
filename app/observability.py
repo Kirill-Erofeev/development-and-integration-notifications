@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 from datetime import datetime, timezone
 from ipaddress import ip_address
 from time import perf_counter
@@ -33,7 +34,10 @@ def resolve_request_id(value: str | None) -> str:
 
 def install_observability(api: FastAPI) -> Counter:
     """Keep process-local series bounded and omit raw paths and request bodies."""
-    logger = logging.Logger(SERVICE, level=logging.INFO)
+    log_level = os.getenv("LOG_LEVEL", "INFO").upper()
+    if log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+        raise ValueError("Недопустимый LOG_LEVEL.")
+    logger = logging.Logger(SERVICE, level=log_level)
     logger.addHandler(logging.StreamHandler())
 
     def emit(level: int, event: str, request_id: str, **fields):
@@ -46,6 +50,7 @@ def install_observability(api: FastAPI) -> Counter:
             **fields,
         }))
 
+    emit(logging.INFO, "service_started", str(uuid4()), log_level=log_level)
     registry = CollectorRegistry()
     http = Counter(
         "api_http_requests_total", "Completed HTTP requests.",

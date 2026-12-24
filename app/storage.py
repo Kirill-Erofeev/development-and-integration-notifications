@@ -80,6 +80,23 @@ class Storage:
             pass
         raise OSError("Invalid message registry")
 
+    def available(self) -> bool:
+        """Check storage and creation permissions without touching persistent state."""
+        try:
+            for directory in (self.root, self.messages):
+                while not directory.exists():
+                    if directory.is_symlink() or directory == directory.parent:
+                        return False
+                    directory = directory.parent
+                if not directory.is_dir() or not os.access(directory, os.R_OK | os.W_OK | os.X_OK):
+                    return False
+            for path in (self.registry, self.root / ".write.lock"):
+                if path.exists() and (not path.is_file() or not os.access(path, os.R_OK | os.W_OK)):
+                    return False
+            return all((self.messages / f"{key}.txt").is_file() for key in self._read_registry())
+        except (OSError, UnicodeError):
+            return False
+
     def save(self, message_id: UUID, text: str) -> str:
         """Reconcile a complete orphan left by interruption before registry commit."""
         key = str(message_id)
