@@ -1,3 +1,4 @@
+import logging
 import os
 from pathlib import Path
 from uuid import UUID
@@ -37,7 +38,7 @@ def create_app() -> FastAPI:
     mode = os.getenv("NOTIFICATION_STORAGE_MODE", "normal")
     if mode not in {"normal", "unavailable"}:
         raise ValueError("NOTIFICATION_STORAGE_MODE должен быть normal или unavailable.")
-    files = install_observability(api)
+    files, emit = install_observability(api)
     storage = Storage(Path(os.getenv("NOTIFICATION_DATA_DIR", "var")), files.inc)
 
     @api.get("/health")
@@ -62,6 +63,8 @@ def create_app() -> FastAPI:
     @api.post("/notifications", status_code=201, responses={200: {}, 409: {}, 503: {}})
     def notify(data: Notification, request: Request, response: Response):
         request.state.message_id = str(data.message_id)
+        emit(logging.INFO, "notification_received", request.state.request_id,
+             message_id=request.state.message_id)
         if mode == "unavailable":
             raise HTTPException(503, "storage_unavailable")
         try:
