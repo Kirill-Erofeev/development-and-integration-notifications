@@ -1,5 +1,6 @@
 import json
 import os
+from collections.abc import Callable
 from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
@@ -54,7 +55,8 @@ def _publish(path: Path, payload: bytes) -> None:
 
 
 class Storage:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, on_created: Callable[[], None] | None = None):
+        self.on_created = on_created
         self.root = root
         self.messages = root / "messages"
         self.registry = root / "processed_ids.json"
@@ -100,6 +102,8 @@ class Storage:
                 outcome = "duplicate"
             else:
                 _publish(path, payload)
+                if self.on_created:
+                    self.on_created()
                 outcome = "created"
             entries[key] = digest
             _publish(self.registry, json.dumps(entries, sort_keys=True).encode("utf-8"))
