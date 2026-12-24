@@ -1,0 +1,64 @@
+import os
+from pathlib import Path
+from uuid import UUID
+
+from fastapi import FastAPI, HTTPException, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, field_validator
+
+from app.storage import Conflict, Storage
+
+
+class Notification(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message_id: UUID
+    text: str
+
+    @field_validator("message_id", mode="before")
+    @classmethod
+    def canonical_id(cls, value):
+        if not isinstance(value, str) or str(UUID(value)) != value:
+            raise ValueError("Требуется UUID в канонической записи")
+        return value
+
+    @field_validator("text")
+    @classmethod
+    def nonempty_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Текст сообщения не может быть пустым")
+        return value
+
+
+def create_app() -> FastAPI:
+    api = FastAPI(title="Сервис уведомлений")
+    storage = Storage(Path(os.getenv("NOTIFICATION_DATA_DIR", "var")))
+
+    @api.exception_handler(RequestValidationError)
+    async def invalid_input(request, exc):
+        return JSONResponse(
+            {"detail": "Укажите только message_id в формате UUID и непустой text."},
+            status_code=422,
+        )
+
+    @api.post("/notifications", status_code=201, responses={200: {}, 409: {}, 503: {}})
+    def notify(data: Notification, response: Response):
+        try:
+            outcome = storage.save(data.message_id, data.text)
+        except Conflict:
+            raise HTTPException(409, "Для этого message_id уже сохранён другой текст.") from None
+        except (OSError, UnicodeError):
+            raise HTTPException(503, "storage_unavailable") from None
+        if outcome == "duplicate":
+            response.status_code = 200
+        return {
+            "status": outcome,
+            "filename": f"{data.message_id}.txt",
+            "message_id": str(data.message_id),
+        }
+
+    return api
+
+
+app = create_app()
