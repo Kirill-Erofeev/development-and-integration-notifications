@@ -2,11 +2,12 @@ import os
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, field_validator
 
+from app.observability import install_observability
 from app.storage import Conflict, Storage
 
 
@@ -33,7 +34,8 @@ class Notification(BaseModel):
 
 def create_app() -> FastAPI:
     api = FastAPI(title="Сервис уведомлений")
-    storage = Storage(Path(os.getenv("NOTIFICATION_DATA_DIR", "var")))
+    files = install_observability(api)
+    storage = Storage(Path(os.getenv("NOTIFICATION_DATA_DIR", "var")), files.inc)
 
     @api.exception_handler(RequestValidationError)
     async def invalid_input(request, exc):
@@ -43,7 +45,8 @@ def create_app() -> FastAPI:
         )
 
     @api.post("/notifications", status_code=201, responses={200: {}, 409: {}, 503: {}})
-    def notify(data: Notification, response: Response):
+    def notify(data: Notification, request: Request, response: Response):
+        request.state.message_id = str(data.message_id)
         try:
             outcome = storage.save(data.message_id, data.text)
         except Conflict:
