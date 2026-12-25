@@ -1,10 +1,12 @@
 import json
 import logging
 import os
+import re
+from collections.abc import Callable
 from datetime import datetime, timezone
 from ipaddress import ip_address
 from time import perf_counter
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -24,15 +26,12 @@ REASONS = {
 
 
 def resolve_request_id(value: str | None) -> str:
-    if value:
-        try:
-            return str(UUID(value))
-        except ValueError:
-            pass
+    if value and re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", value):
+        return value
     return str(uuid4())
 
 
-def install_observability(api: FastAPI) -> Counter:
+def install_observability(api: FastAPI) -> tuple[Counter, Callable]:
     """Keep process-local series bounded and omit raw paths and request bodies."""
     log_level = os.getenv("LOG_LEVEL", "INFO").upper()
     if log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
@@ -83,7 +82,8 @@ def install_observability(api: FastAPI) -> Counter:
     @api.middleware("http")
     async def observe(request: Request, call_next):
         started = perf_counter()
-        request_id = resolve_request_id(request.headers.get("X-Request-ID"))
+        incoming = request.headers.getlist("X-Request-ID")
+        request_id = resolve_request_id(incoming[0] if len(incoming) == 1 else None)
         request.state.request_id = request_id
         method = request.method if request.method in METHODS else "OTHER"
         try:
@@ -115,4 +115,4 @@ def install_observability(api: FastAPI) -> Counter:
              duration_ms=round(elapsed * 1000, 3), **fields)
         return response
 
-    return files
+    return files, emit
