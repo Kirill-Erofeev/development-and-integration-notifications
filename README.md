@@ -134,3 +134,22 @@ docker build -t ri-notify:release22-good .
 выполняются сборка `ri-predict:release22` и [проверка пары](https://github.com/Kirill-Erofeev/development-and-integration-labs/blob/main/docs/release-22.md).
 Сервис принимает запросы на `http://notify:8001/notifications` внутри сети Compose.
 Каталог `/app/var` подключён к именованному тому. Сохраните образ и том для практики 23.
+
+## Практика 23. Учебная имитация отказа
+
+[Dockerfile.training-fail](Dockerfile.training-fail) нужен только для
+локального упражнения. В образе `ri-notify:release23-bad` Python выводит
+`TRAINING FAILURE` и ждёт 600 секунд. Процесс работает, но HTTP-сервер
+отсутствует. Штатный образ и файлы приложения остаются прежними.
+
+Сначала убедитесь, что на том же движке сохранён образ практики 22.
+
+```cmd
+docker image inspect ri-notify:release22-good --format "{{.Id}}"
+docker build -f Dockerfile.training-fail -t ri-notify:release23-bad .
+docker image inspect ri-notify:release23-bad --format "{{.Id}}"
+```
+
+[Диагностика и возврат версии](https://github.com/Kirill-Erofeev/development-and-integration-labs/blob/main/docs/recovery-23.md)
+выполняются из основного проекта. Для восстановления выберите
+`NOTIFY_TAG=release22-good` и пересоздайте только `notify` с прежним томом.

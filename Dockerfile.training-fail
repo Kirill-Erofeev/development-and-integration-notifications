@@ -1,0 +1,3 @@
+FROM ri-notify:release22-good
+ENTRYPOINT ["python", "-u", "-c"]
+CMD ["import time; print(\"TRAINING FAILURE\"); time.sleep(600)"]
