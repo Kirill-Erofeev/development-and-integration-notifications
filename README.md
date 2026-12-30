@@ -116,3 +116,21 @@ UUID в нижнем регистре с дефисами. Текст долже
 его при пересоздании контейнера. После готовности сервиса проверьте повтором,
 что вернулось прежнее имя файла и `status=duplicate`. В каталоге `messages`
 должен остаться один файл с этим UUID, а в `processed_ids.json` — его запись.
+
+## Выпуск 22
+
+В корне этого репозитория запустите проверки и соберите образ уведомлений.
+
+```cmd
+py -3.11 -m pytest -q
+docker build -t ri-notify:release22-good .
+```
+
+Сценарий в [tests/test_release22.py](tests/test_release22.py) использует отдельный
+временный каталог. Он проверяет ответы 422, 201, 409 и 200 и сравнивает байты
+файла сообщения и реестра после конфликта и повтора.
+
+В [основном проекте](https://github.com/Kirill-Erofeev/development-and-integration-labs)
+выполняются сборка `ri-predict:release22` и [проверка пары](https://github.com/Kirill-Erofeev/development-and-integration-labs/blob/main/docs/release-22.md).
+Сервис принимает запросы на `http://notify:8001/notifications` внутри сети Compose.
+Каталог `/app/var` подключён к именованному тому. Сохраните образ и том для практики 23.
